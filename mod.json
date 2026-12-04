@@ -7,7 +7,7 @@
   "description": "Runs Doom fullscreen. Head aim is the default: the stick walks and strafes. A short OK opens doors, holding OK opens the pause menu, Back fires. The shareware doom1.wad (episode 1) is included. An IWAD uploaded in the app replaces it.",
   "authors": ["MaxDeavy"],
   "license": "GPL-2.0-or-later",
-  "links": { "source": "https://github.com/MaxDeavy/maxde_doom" },
+  "links": { "source": "https://github.com/MaxDeavy/tinkerglass-doom" },
   "firmware": ["01.00.1600"],
   "requires": ["core.menu", "core.display", "core.hub"],
   "default": true,

@@ -1,23 +1,43 @@
-# Doom
+# tinkerglass-doom
 
 Doom on the DJI Goggles 3, as a [tinkerglass](https://github.com/tinkerglass-org/tinkerglass) mod. The picture is on the video plane (1920×1080; Doom draws 320×200, scaled five times and centered). Version 0.8.0. Tested on firmware `01.00.1600`.
 
-## Install
+The tinkerglass mod id is `maxde_doom`. Clone this repo into `mods/maxde_doom`.
+
+## Persistent install
 
 tinkerglass is already on the goggles, and this is a tinkerglass checkout. Close the tinkerglass browser tab so USB is free, then:
 
 ```sh
-git clone https://github.com/MaxDeavy/maxde_doom.git mods/maxde_doom
+git clone https://github.com/MaxDeavy/tinkerglass-doom.git mods/maxde_doom
 ./tg install maxde_doom
 ```
 
 On Windows the second command is `.\tg install maxde_doom`.
 
-That build installs the mod on the goggles and keeps it across a reboot. Shareware `doom1.wad` (episode 1) is included, so nothing else has to be uploaded. Open **Doom** in the goggles menu.
+That writes the mod to `/vendor`. It stays after the goggles reboot. Shareware `doom1.wad` (episode 1) is included, so nothing else has to be uploaded. Open **Doom** in the goggles menu.
 
 The build prints a size warning because the WAD is larger than tinkerglass's code budget. The install still finishes.
 
 Needs Node 24, pnpm, the Android NDK and adb, same as any tinkerglass build. On Windows the BULK interface 4 often needs WinUSB (Zadig) before `./tg` can see the goggles.
+
+## Uninstall
+
+Doom only. tinkerglass and the other mods stay. `./tg status` lists the installed mod ids. Install again without `maxde_doom`, using those ids:
+
+```sh
+./tg install --mods=background,pcdisplay,sounds
+```
+
+On Windows that is `.\tg install --mods=background,pcdisplay,sounds`. An IWAD uploaded in the app stays in the data folder.
+
+All of tinkerglass, including this mod:
+
+```sh
+./tg uninstall
+```
+
+The menu entry, the program and the bundled shareware go with it. Settings and an uploaded IWAD stay. `./tg uninstall --purge` removes those too.
 
 ## Controls
 
