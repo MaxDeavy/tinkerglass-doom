@@ -1,0 +1,81 @@
+{
+  "schema": 2,
+  "id": "maxde_doom",
+  "name": "Doom",
+  "version": "0.1.0",
+  "summary": "Doom auf der Brille, mit Stick oder Kopfbewegung.",
+  "description": "Startet Doom im Vollbild. Standard ist Zielen mit dem Kopf, der Stick läuft und geht seitlich. Auswahl kurz öffnet Türen, Auswahl halten öffnet die Pause, Zurück schießt. Das IWAD wird nicht mitgeliefert: doom1.wad (Shareware) oder Freedoom als iwad.wad hochladen.",
+  "authors": ["MaxDeavy"],
+  "license": "GPL-2.0-or-later",
+  "firmware": ["01.00.1600"],
+  "requires": ["core.menu", "core.display", "core.hub"],
+  "experimental": true,
+  "default": false,
+  "capabilities": ["fullscreen on the video plane", "reads the buttons", "head tracking"],
+  "build": {
+    "bins": {
+      "maxde_doom": {
+        "src": ["src/*.c", "engine/*.c"],
+        "include": ["engine"],
+        "use": ["ui"],
+        "libs": ["m"],
+        "cflags": [
+          "-DDOOMGENERIC_RESX=320",
+          "-DDOOMGENERIC_RESY=200",
+          "-D_DEFAULT_SOURCE",
+          "-DNORMALUNIX",
+          "-DLINUX",
+          "-fcommon",
+          "-Wno-unused-variable",
+          "-Wno-unused-function",
+          "-Wno-unused-but-set-variable",
+          "-Wno-sign-compare",
+          "-Wno-missing-field-initializers",
+          "-Wno-pointer-sign",
+          "-Wno-implicit-function-declaration",
+          "-Wno-int-conversion",
+          "-Wno-deprecated-non-prototype",
+          "-Wno-format",
+          "-Wno-parentheses",
+          "-Wno-absolute-value"
+        ]
+      }
+    }
+  },
+  "menu": [
+    {
+      "label": "Doom",
+      "subtitle": "Spielen, mit Kopf oder Stick",
+      "run": "maxde_doom",
+      "priority": 80
+    }
+  ],
+  "config": {
+    "look": {
+      "type": "enum",
+      "label": "Steuerung",
+      "default": "Kopf",
+      "options": ["Kopf", "Stick"],
+      "live": true,
+      "help": "Kopf zielt, der Stick läuft. Stick dreht und läuft ohne Seitwärts."
+    },
+    "sensitivity": {
+      "type": "int",
+      "label": "Empfindlichkeit",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "live": true
+    }
+  },
+  "data": {
+    "iwad": {
+      "label": "IWAD",
+      "accept": ".wad,application/octet-stream",
+      "file": "iwad.wad",
+      "max_kb": 49152,
+      "help": "Shareware doom1.wad oder Freedoom. Kommerzielle WADs nur, wenn du sie besitzt."
+    }
+  }
+}
