@@ -204,6 +204,21 @@ static void load_cfg(void) {
     }
 }
 
+static int bundled_iwad(char *out, size_t n) {
+    char exe[512];
+    ssize_t r = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (r <= 0 || (size_t)r >= sizeof exe) return 0;
+    exe[r] = 0;
+    char *slash = strrchr(exe, '/');
+    if (!slash) return 0;
+    *slash = 0;
+    slash = strrchr(exe, '/');
+    if (!slash) return 0;
+    *slash = 0;
+    snprintf(out, n, "%s/assets/doom1.wad", exe);
+    return access(out, R_OK) == 0;
+}
+
 static int find_iwad(char *out, size_t n) {
     const char *dir = getenv("TG_DATA_DIR");
     const char *names[] = {
@@ -215,6 +230,7 @@ static int find_iwad(char *out, size_t n) {
         snprintf(out, n, "%s/%s", dir, names[i]);
         if (access(out, R_OK) == 0) return 1;
     }
+    if (bundled_iwad(out, n)) return 1;
     snprintf(out, n, "%s/iwad.wad", dir);
     return 0;
 }
@@ -430,7 +446,7 @@ static int run_menu(int pause_menu, int have_iwad) {
         } else {
             if (sel == 0 && ok) {
                 if (!have_iwad) {
-                    tg_ui_message(g_ui, "Kein IWAD", "In der App hochladen. Die Datei heisst dann iwad.wad.");
+                    tg_ui_message(g_ui, "Kein IWAD", "Shareware fehlt. Oder in der App ein IWAD hochladen.");
                     tg_ui_present(g_ui);
                     answer_snap();
                     for (;;) {

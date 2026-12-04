@@ -34,10 +34,10 @@ tinkerglass selbst einmal über die Web-App installieren (Chrome oder Edge, USB,
 
 ## IWAD
 
-Es wird kein WAD mitgeliefert. In der Web-App die Datei in den Slot **IWAD** legen. Sie landet als `iwad.wad` im Datenordner der Mod. Shareware `doom1.wad` und [Freedoom](https://freedoom.github.io/) gehen. `doom1.wad` hat nur Episode 1.
+`doom1.wad` ist die Shareware von id Software, nur Episode 1, und liegt in diesem Repo. Die Mod installiert sie mit und startet damit, ohne dass jemand etwas hochlädt. Eine Datei im Slot **IWAD** der App (dann `iwad.wad`) ersetzt die Shareware. Kommerzielle WADs (`doom.wad`, Doom II, Plutonia, TNT) gehören nicht hierher.
 
 ## Lizenz
 
-Die Engine unter `engine/` ist [doomgeneric](https://github.com/ozkl/doomgeneric) (Chocolate-Doom-Basis). Die Dateiköpfe stehen unter GPL-2.0-or-later, der Text liegt in `LICENSE.doomgeneric`. Dieses Programm ist mit dem tinkerglass-UI (`tg_ui`, AGPL-3.0-or-later) zu einem Binary gebunden. Die Engine bleibt GPL-2.0-or-later, die Kombination folgt AGPL-3.0 Abschnitt 13. Kommerzielle IWADs sind nicht enthalten.
+Die Engine unter `engine/` ist [doomgeneric](https://github.com/ozkl/doomgeneric) (Chocolate-Doom-Basis). Die Dateiköpfe stehen unter GPL-2.0-or-later, der Text liegt in `LICENSE.doomgeneric`. Dieses Programm ist mit dem tinkerglass-UI (`tg_ui`, AGPL-3.0-or-later) zu einem Binary gebunden. Die Engine bleibt GPL-2.0-or-later, die Kombination folgt AGPL-3.0 Abschnitt 13. `doom1.wad` ist Shareware von id Software und steht nicht unter dieser Lizenz. Kommerzielle IWADs sind nicht enthalten.
 
 Zwei Stellen in der Engine sind angepasst: `g_game.c` (Yaw wird zur Blickrichtung) und `r_main.c` (Pitch schiebt den Horizont, Y-Shear).

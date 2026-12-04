@@ -4,7 +4,7 @@
   "name": "Doom",
   "version": "0.1.0",
   "summary": "Doom auf der Brille, mit Stick oder Kopfbewegung.",
-  "description": "Startet Doom im Vollbild. Standard ist Zielen mit dem Kopf, der Stick läuft und geht seitlich. Auswahl kurz öffnet Türen, Auswahl halten öffnet die Pause, Zurück schießt. Das IWAD wird nicht mitgeliefert: doom1.wad (Shareware) oder Freedoom als iwad.wad hochladen.",
+  "description": "Startet Doom im Vollbild. Standard ist Zielen mit dem Kopf, der Stick läuft und geht seitlich. Auswahl kurz öffnet Türen, Auswahl halten öffnet die Pause, Zurück schießt. Die Shareware doom1.wad (Episode 1) liegt bei. Ein eigenes IWAD im Slot ersetzt sie.",
   "authors": ["MaxDeavy"],
   "license": "GPL-2.0-or-later",
   "firmware": ["01.00.1600"],
@@ -42,6 +42,7 @@
       }
     }
   },
+  "assets": ["doom1.wad"],
   "menu": [
     {
       "label": "Doom",
