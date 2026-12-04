@@ -2,15 +2,15 @@
   "schema": 2,
   "id": "maxde_doom",
   "name": "Doom",
-  "version": "0.1.0",
-  "summary": "Doom auf der Brille, mit Stick oder Kopfbewegung.",
-  "description": "Startet Doom im Vollbild. Standard ist Zielen mit dem Kopf, der Stick läuft und geht seitlich. Auswahl kurz öffnet Türen, Auswahl halten öffnet die Pause, Zurück schießt. Die Shareware doom1.wad (Episode 1) liegt bei. Ein eigenes IWAD im Slot ersetzt sie.",
+  "version": "0.8.0",
+  "summary": "Doom on the goggles, aimed with your head or the stick.",
+  "description": "Runs Doom fullscreen. Head aim is the default: the stick walks and strafes. A short OK opens doors, holding OK opens the pause menu, Back fires. The shareware doom1.wad (episode 1) is included. An IWAD uploaded in the app replaces it.",
   "authors": ["MaxDeavy"],
   "license": "GPL-2.0-or-later",
+  "links": { "source": "https://github.com/MaxDeavy/maxde_doom" },
   "firmware": ["01.00.1600"],
   "requires": ["core.menu", "core.display", "core.hub"],
-  "experimental": true,
-  "default": false,
+  "default": true,
   "capabilities": ["fullscreen on the video plane", "reads the buttons", "head tracking"],
   "build": {
     "bins": {
@@ -46,7 +46,7 @@
   "menu": [
     {
       "label": "Doom",
-      "subtitle": "Spielen, mit Kopf oder Stick",
+      "subtitle": "Play, with head or stick",
       "run": "maxde_doom",
       "priority": 80
     }
@@ -54,15 +54,15 @@
   "config": {
     "look": {
       "type": "enum",
-      "label": "Steuerung",
-      "default": "Kopf",
-      "options": ["Kopf", "Stick"],
+      "label": "Controls",
+      "default": "Head",
+      "options": ["Head", "Stick"],
       "live": true,
-      "help": "Kopf zielt, der Stick läuft. Stick dreht und läuft ohne Seitwärts."
+      "help": "Head aims and the stick moves. Stick turns and walks, with no strafe."
     },
     "sensitivity": {
       "type": "int",
-      "label": "Empfindlichkeit",
+      "label": "Sensitivity",
       "default": 5,
       "min": 1,
       "max": 10,
@@ -76,7 +76,7 @@
       "accept": ".wad,application/octet-stream",
       "file": "iwad.wad",
       "max_kb": 49152,
-      "help": "Shareware doom1.wad oder Freedoom. Kommerzielle WADs nur, wenn du sie besitzt."
+      "help": "Replaces the bundled shareware. Commercial WADs only if you own them."
     }
   }
 }

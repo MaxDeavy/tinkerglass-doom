@@ -1,43 +1,47 @@
 # Doom
 
-Doom läuft auf den DJI Goggles 3, als tinkerglass-Programm. Das Bild liegt auf der Video-Plane (1920×1080, Doom intern 320×200, fünffach und zentriert). Der Stick und Zurück steuern, die Kopfbewegung zielt, wenn Steuerung auf **Kopf** steht.
+Doom on the DJI Goggles 3, as a [tinkerglass](https://github.com/tinkerglass-org/tinkerglass) mod. The picture is on the video plane (1920×1080; Doom draws 320×200, scaled five times and centered). Version 0.8.0. Tested on firmware `01.00.1600`.
 
-## Steuerung
+## Install
 
-Kopf (Standard):
+tinkerglass is already on the goggles, and this is a tinkerglass checkout. Close the tinkerglass browser tab so USB is free, then:
 
-- Kopf drehen und nicken zielt. Yaw wird beim Start und über „Neu zentrieren“ genullt, weil die IMU seitlich driftet.
-- Stick hoch/runter läuft, links/rechts geht seitlich.
-- Zurück schießt, solange die Taste gedrückt ist.
+```sh
+git clone https://github.com/MaxDeavy/maxde_doom.git mods/maxde_doom
+./tg install maxde_doom
+```
+
+On Windows the second command is `.\tg install maxde_doom`.
+
+That build installs the mod on the goggles and keeps it across a reboot. Shareware `doom1.wad` (episode 1) is included, so nothing else has to be uploaded. Open **Doom** in the goggles menu.
+
+The build prints a size warning because the WAD is larger than tinkerglass's code budget. The install still finishes.
+
+Needs Node 24, pnpm, the Android NDK and adb, same as any tinkerglass build. On Windows the BULK interface 4 often needs WinUSB (Zadig) before `./tg` can see the goggles.
+
+## Controls
+
+Head (default):
+
+- Turning and tilting your head aims. Yaw is zeroed at start and with Recenter, because the IMU drifts sideways.
+- Stick up/down walks, left/right strafes.
+- Back fires while held.
 
 Stick:
 
-- Links/rechts dreht, hoch/runter läuft. Seitwärts gibt es in diesem Modus nicht.
-- Zurück schießt.
+- Left/right turns, up/down walks. This mode has no strafe.
+- Back fires while held.
 
-Auswahlknopf (Stick drücken): kurzer Klick öffnet Türen und Schalter, Gedrückthalten öffnet die Pause (weiter, neu zentrieren, Steuerung, Empfindlichkeit, beenden). In der Pause geht Zurück eine Ebene zurück.
+OK (press the stick): a short click uses doors and switches, holding it opens the pause menu (continue, recenter, controls, sensitivity, quit). In that menu, OK confirms and Back goes up one level.
 
-Episode und Schwierigkeit stehen auf dem Startbildschirm. Ton gibt es nicht.
-
-## Bauen und auf die Brille
-
-Dieses Repo ist nur die Mod. In einem [tinkerglass](https://github.com/tinkerglass-org/tinkerglass)-Checkout muss der Ordner `mods/maxde_doom` heißen, sonst findet `./tg` sie nicht. Node 24, pnpm, Android NDK und adb:
-
-```sh
-.\tg dev build --only=maxde_doom --experimental
-.\tg dev push maxde_doom --experimental
-```
-
-Die Mod ist `experimental`, deshalb liegt sie nicht in einem Release-Paket. Der Menüeintrag heißt **Doom**. Ein RAM-Push ist nach einem Neustart der Brille weg.
-
-tinkerglass selbst einmal über die Web-App installieren (Chrome oder Edge, USB, Firmware `01.00.1600`). Unter Windows braucht die BULK-Schnittstelle 4 oft WinUSB (Zadig), sonst sieht die App die Brille nicht.
+Episode and skill are on the title screen. There is no sound.
 
 ## IWAD
 
-`doom1.wad` ist die Shareware von id Software, nur Episode 1, und liegt in diesem Repo. Die Mod installiert sie mit und startet damit, ohne dass jemand etwas hochlädt. Eine Datei im Slot **IWAD** der App (dann `iwad.wad`) ersetzt die Shareware. Kommerzielle WADs (`doom.wad`, Doom II, Plutonia, TNT) gehören nicht hierher.
+`doom1.wad` is id Software's shareware, episode 1 only, and ships with the mod. A file in the app's **IWAD** slot (stored as `iwad.wad`) replaces it. Commercial WADs (`doom.wad`, Doom II, Plutonia, TNT) are not in this repo.
 
-## Lizenz
+## License
 
-Die Engine unter `engine/` ist [doomgeneric](https://github.com/ozkl/doomgeneric) (Chocolate-Doom-Basis). Die Dateiköpfe stehen unter GPL-2.0-or-later, der Text liegt in `LICENSE.doomgeneric`. Dieses Programm ist mit dem tinkerglass-UI (`tg_ui`, AGPL-3.0-or-later) zu einem Binary gebunden. Die Engine bleibt GPL-2.0-or-later, die Kombination folgt AGPL-3.0 Abschnitt 13. `doom1.wad` ist Shareware von id Software und steht nicht unter dieser Lizenz. Kommerzielle IWADs sind nicht enthalten.
+The engine in `engine/` is [doomgeneric](https://github.com/ozkl/doomgeneric) (Chocolate Doom). The file headers are GPL-2.0-or-later; the text is in `LICENSE.doomgeneric`. This program is linked with the tinkerglass UI (`tg_ui`, AGPL-3.0-or-later). The engine stays GPL-2.0-or-later, and the combination follows AGPL-3.0 section 13. `doom1.wad` is id Software shareware and is not under that license.
 
-Zwei Stellen in der Engine sind angepasst: `g_game.c` (Yaw wird zur Blickrichtung) und `r_main.c` (Pitch schiebt den Horizont, Y-Shear).
+Two engine files are patched: `g_game.c` (yaw becomes the facing angle) and `r_main.c` (pitch shifts the horizon, Y-shear).

@@ -72,7 +72,7 @@ static int g_qh, g_qt;
 static unsigned char g_held_key[8];
 static int g_held[8];
 
-static const char *SKILL[] = { "Leicht", "Einfach", "Mittel", "Hart", "Albtraum" };
+static const char *SKILL[] = { "Too young to die", "Not too rough", "Hurt me plenty", "Ultra-Violence", "Nightmare" };
 
 static void enqueue(int down, unsigned char key) {
     int next = (g_qt + 1) % 64;
@@ -189,7 +189,7 @@ static void save_cfg(void) {
     const char *keys[] = { "look", "sensitivity" };
     const char *vals[2];
     snprintf(sens, sizeof sens, "%d", g_sens);
-    vals[0] = dg_look_head ? "Kopf" : "Stick";
+    vals[0] = dg_look_head ? "Head" : "Stick";
     vals[1] = sens;
     tgc_cfg_set("maxde_doom", 2, keys, vals, NULL, NULL, 0);
 }
@@ -376,7 +376,7 @@ static void poll_game_keys(void) {
 
 static void draw_menu(const char *title, const char *subtitle, const tg_ui_item *items, int n, int sel) {
     tg_ui_list(g_ui, title, subtitle, items, n, sel,
-               "Hoch/Runter waehlt  ·  Links/Rechts aendert  ·  OK bestaetigt");
+               "Up/Down selects  ·  Left/Right changes  ·  OK confirms");
     tg_ui_present(g_ui);
     answer_snap();
 }
@@ -387,7 +387,7 @@ static int run_menu(int pause_menu, int have_iwad) {
     int sel = 0;
     const int n = pause_menu ? 5 : 6;
     if (!pause_menu && tgc_mono_ms() - g_ui->opened_ms < 400) {
-        draw_menu("Doom", "Einen Moment", NULL, 0, 0);
+        draw_menu("Doom", "One moment", NULL, 0, 0);
         while (tgc_mono_ms() - g_ui->opened_ms < 400) usleep(20000);
         int k, v;
         while (raw_event(0, &k, &v)) {}
@@ -396,25 +396,25 @@ static int run_menu(int pause_menu, int have_iwad) {
         snprintf(sens_txt, sizeof sens_txt, "%d", g_sens);
         snprintf(ep_txt, sizeof ep_txt, "%d", g_episode);
         snprintf(skill_txt, sizeof skill_txt, "%s", SKILL[g_skill - 1]);
-        snprintf(look_txt, sizeof look_txt, "%s", dg_look_head ? "Kopf" : "Stick");
+        snprintf(look_txt, sizeof look_txt, "%s", dg_look_head ? "Head" : "Stick");
         tg_ui_item items[6];
         memset(items, 0, sizeof items);
         if (pause_menu) {
-            items[0] = (tg_ui_item){ "Weiter", NULL, NULL, TG_ITEM_LINK };
-            items[1] = (tg_ui_item){ "Neu zentrieren", "Blickrichtung hier nullen", NULL, TG_ITEM_LINK };
-            items[2] = (tg_ui_item){ "Steuerung", NULL, look_txt, TG_ITEM_CHOICE };
-            items[3] = (tg_ui_item){ "Empfindlichkeit", NULL, sens_txt, TG_ITEM_SLIDER, g_sens, 1, 10 };
-            items[4] = (tg_ui_item){ "Beenden", NULL, NULL, TG_ITEM_LINK };
+            items[0] = (tg_ui_item){ "Continue", NULL, NULL, TG_ITEM_LINK };
+            items[1] = (tg_ui_item){ "Recenter", "Zero the view here", NULL, TG_ITEM_LINK };
+            items[2] = (tg_ui_item){ "Controls", NULL, look_txt, TG_ITEM_CHOICE };
+            items[3] = (tg_ui_item){ "Sensitivity", NULL, sens_txt, TG_ITEM_SLIDER, g_sens, 1, 10 };
+            items[4] = (tg_ui_item){ "Quit", NULL, NULL, TG_ITEM_LINK };
         } else {
-            items[0] = (tg_ui_item){ "Spielen", have_iwad ? NULL : "IWAD fehlt", NULL, TG_ITEM_LINK };
+            items[0] = (tg_ui_item){ "Play", have_iwad ? NULL : "No IWAD", NULL, TG_ITEM_LINK };
             items[1] = (tg_ui_item){ "Episode", NULL, ep_txt, TG_ITEM_CHOICE };
-            items[2] = (tg_ui_item){ "Schwierigkeit", NULL, skill_txt, TG_ITEM_CHOICE };
-            items[3] = (tg_ui_item){ "Steuerung", NULL, look_txt, TG_ITEM_CHOICE };
-            items[4] = (tg_ui_item){ "Empfindlichkeit", NULL, sens_txt, TG_ITEM_SLIDER, g_sens, 1, 10 };
-            items[5] = (tg_ui_item){ "Beenden", NULL, NULL, TG_ITEM_LINK };
+            items[2] = (tg_ui_item){ "Skill", NULL, skill_txt, TG_ITEM_CHOICE };
+            items[3] = (tg_ui_item){ "Controls", NULL, look_txt, TG_ITEM_CHOICE };
+            items[4] = (tg_ui_item){ "Sensitivity", NULL, sens_txt, TG_ITEM_SLIDER, g_sens, 1, 10 };
+            items[5] = (tg_ui_item){ "Quit", NULL, NULL, TG_ITEM_LINK };
         }
-        const char *sub = pause_menu ? "Pause"
-            : "OK kurz Tuer, OK halten Menue, Zurueck schiesst";
+        const char *sub = pause_menu ? "Paused"
+            : "OK tap: doors. OK hold: menu. Back: fire.";
         draw_menu("Doom", sub, items, n, sel);
 
         int key, value;
@@ -446,7 +446,7 @@ static int run_menu(int pause_menu, int have_iwad) {
         } else {
             if (sel == 0 && ok) {
                 if (!have_iwad) {
-                    tg_ui_message(g_ui, "Kein IWAD", "Shareware fehlt. Oder in der App ein IWAD hochladen.");
+                    tg_ui_message(g_ui, "No IWAD", "The shareware WAD is missing. Or upload an IWAD in the app.");
                     tg_ui_present(g_ui);
                     answer_snap();
                     for (;;) {
