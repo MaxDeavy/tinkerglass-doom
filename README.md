@@ -8,36 +8,36 @@ The tinkerglass mod id is `maxde_doom`. Clone this repo into `mods/maxde_doom`.
 
 tinkerglass is already on the goggles, and this is a tinkerglass checkout. Close the tinkerglass browser tab so USB is free, then:
 
-```sh
+```powershell
 git clone https://github.com/MaxDeavy/tinkerglass-doom.git mods/maxde_doom
-./tg install maxde_doom
+.\tg install maxde_doom
 ```
 
-On Windows the second command is `.\tg install maxde_doom`.
+On Linux and macOS the second command is `./tg install maxde_doom`.
 
 That writes the mod to `/vendor`. It stays after the goggles reboot. Shareware `doom1.wad` (episode 1) is included, so nothing else has to be uploaded. Open **Doom** in the goggles menu.
 
 The build prints a size warning because the WAD is larger than tinkerglass's code budget. The install still finishes.
 
-Needs Node 24, pnpm, the Android NDK and adb, same as any tinkerglass build. On Windows the BULK interface 4 often needs WinUSB (Zadig) before `./tg` can see the goggles.
+Needs Node 24, pnpm, the Android NDK and adb, same as any tinkerglass build. The BULK interface 4 often needs WinUSB (Zadig) before `.\tg` can see the goggles.
 
 ## Uninstall
 
-Doom only. tinkerglass and the other mods stay. `./tg status` lists the installed mod ids. Install again without `maxde_doom`, using those ids:
+Doom only. tinkerglass and the other mods stay. `.\tg status` lists the installed mod ids. Install again without `maxde_doom`, using those ids:
 
-```sh
-./tg install --mods=background,pcdisplay,sounds
+```powershell
+.\tg install --mods=background,pcdisplay,sounds
 ```
 
-On Windows that is `.\tg install --mods=background,pcdisplay,sounds`. An IWAD uploaded in the app stays in the data folder.
+On Linux and macOS that is `./tg install --mods=background,pcdisplay,sounds`. An IWAD uploaded in the app stays in the data folder.
 
 All of tinkerglass, including this mod:
 
-```sh
-./tg uninstall
+```powershell
+.\tg uninstall
 ```
 
-The menu entry, the program and the bundled shareware go with it. Settings and an uploaded IWAD stay. `./tg uninstall --purge` removes those too.
+The menu entry, the program and the bundled shareware go with it. Settings and an uploaded IWAD stay. `.\tg uninstall --purge` removes those too. On Linux and macOS, `./tg uninstall`.
 
 ## Controls
 
