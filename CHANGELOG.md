@@ -2,7 +2,7 @@
 
 Changes from 0.8.0 on. The mod id stays `maxde_doom`.
 
-## Unreleased
+## 0.9.0 — 2026-12-11
 
 ### Fixed
 
