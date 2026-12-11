@@ -16,7 +16,6 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include <sys/ioctl.h>
 
 #include <linux/input.h>
 
@@ -62,11 +61,11 @@ static float g_yaw_ref;
 static float g_last_yaw;
 static float g_last_pitch;
 static int g_have_sample;
-static int g_ok_down;
-static int g_ok_menu;
+static int g_back_down;
+static int g_back_in_menu;     /* the Back that opened the pause menu is still down */
 static int g_use_down;
-static int64_t g_ok_at;
-#define OK_HOLD_MS 600
+static int64_t g_back_at;
+#define MENU_HOLD_MS 600
 
 static unsigned char g_q_key[64];
 static unsigned char g_q_down[64];
@@ -319,9 +318,140 @@ static const struct { const char *dev; int code; int key; } KEYMAP[] = {
     { TG_KEY_BACK_DEV, TG_KEY_BACK_CODE, TG_UI_BACK },
 };
 
+#ifdef input_event_sec
+#define EV_MS(e) ((int64_t)(e)->input_event_sec * 1000 + (e)->input_event_usec / 1000)
+#else
+#define EV_MS(e) ((int64_t)(e)->time.tv_sec * 1000 + (e)->time.tv_usec / 1000)
+#endif
+
+/* ---- the stick --------------------------------------------------------------
+ * What the stick sends (recorded on fw 01.00.1600, sampled every 60 ms): it is
+ * in one direction at a time, never two. Moving from one direction straight to
+ * another sends only the press of the new one. The release comes when the stick
+ * returns to the middle, and only for the direction it was in last. So a
+ * direction left sideways stays down in the kernel, and the kernel then drops
+ * that key's next press as a repeat of a key that is already down: the stick
+ * can go back there, or be pushed there again, without any event.
+ *
+ * Two things follow. Reading: a press means the stick is there now, a release
+ * means it is in the middle and nothing is held. Repairing: the key the stick
+ * left gets the release it never got, written into the input device, so its
+ * next press arrives. That write comes back to us as an event, which is not
+ * the stick returning to the middle; g_echo counts those.
+ *
+ * Forward plus strafe: the stick cannot say both, so the direction it came
+ * from stays held as long as the new one is at a right angle to it, until the
+ * stick goes back there or to the middle. */
+#define STICK_HEAL_MS 50      /* under one sample: the stick cannot have moved on yet */
+#define STICK_LINGER_MS 150   /* a diagonal that flips between its two directions stays one */
+static int g_inj_fd = -1;
+static int g_k_down[8];       /* the kernel's key state as the events imply it, by TG_UI_* */
+static int g_echo[8];
+static int g_cur, g_combo, g_linger;
+static int64_t g_linger_until;
+static const int STICK[4] = { TG_UI_UP, TG_UI_DOWN, TG_UI_LEFT, TG_UI_RIGHT };
+
+static int stick_dir(int key) {
+    return key == TG_UI_UP || key == TG_UI_DOWN || key == TG_UI_LEFT || key == TG_UI_RIGHT;
+}
+
+static int stick_opposite(int a, int b) {
+    return (a == TG_UI_UP && b == TG_UI_DOWN) || (a == TG_UI_DOWN && b == TG_UI_UP) ||
+           (a == TG_UI_LEFT && b == TG_UI_RIGHT) || (a == TG_UI_RIGHT && b == TG_UI_LEFT);
+}
+
+static int stick_code(int key) {
+    for (size_t k = 0; k < sizeof KEYMAP / sizeof KEYMAP[0]; k++)
+        if (KEYMAP[k].key == key) return KEYMAP[k].code;
+    return -1;
+}
+
+/* How long ago the kernel stamped this event. The clock is the wall clock
+ * unless someone changed it; whichever fits is taken. */
+static long ev_age_ms(const struct input_event *ev) {
+    static const clockid_t clocks[2] = { CLOCK_REALTIME, CLOCK_MONOTONIC };
+    int64_t t = EV_MS(ev);
+    long best = -1;
+    for (int i = 0; i < 2; i++) {
+        struct timespec ts;
+        if (clock_gettime(clocks[i], &ts) != 0) continue;
+        int64_t d = (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000 - t;
+        if (d < 0 && d > -20) d = 0;
+        if (d >= 0 && (best < 0 || d < best)) best = (long)d;
+    }
+    return best < 0 ? 1000000 : best;
+}
+
+static void stick_inject_release(int key) {
+    struct input_event ev[2];
+    int code = stick_code(key);
+    if (g_inj_fd < 0 || code < 0) return;
+    memset(ev, 0, sizeof ev);
+    ev[0].type = EV_KEY;
+    ev[0].code = (unsigned short)code;
+    ev[1].type = EV_SYN;
+    ev[1].code = SYN_REPORT;
+    if (write(g_inj_fd, ev, sizeof ev) != (ssize_t)sizeof ev) {
+        tgc_log('W', "doom", "stick: release of key %d not written (%s); a direction can miss a press", code, strerror(errno));
+        close(g_inj_fd);
+        g_inj_fd = -1;
+        return;
+    }
+    g_k_down[key] = 0;
+    g_echo[key]++;
+}
+
+/* Release every direction the kernel still holds except `keep`. */
+static void stick_heal(int keep) {
+    for (int i = 0; i < 4; i++)
+        if (STICK[i] != keep && g_k_down[STICK[i]]) stick_inject_release(STICK[i]);
+}
+
+/* Keys left down before we started are unknown: release all four once. */
+static void stick_open(void) {
+    char p[64];
+    snprintf(p, sizeof p, "%s/%s", TG_PATH_INPUT_DIR, TG_KEY_UP_DEV);
+    g_inj_fd = open(p, O_WRONLY | O_CLOEXEC | O_NONBLOCK);
+    if (g_inj_fd < 0) {
+        tgc_log('W', "doom", "stick: %s not writable (%s); a direction can miss a press", p, strerror(errno));
+        return;
+    }
+    for (int i = 0; i < 4; i++) stick_inject_release(STICK[i]);
+}
+
+/* One stick key event. 1 = it was our own release coming back: not for the caller. */
+static int stick_event(int key, const struct input_event *ev) {
+    if (ev->value == 0) {
+        g_k_down[key] = 0;
+        if (g_echo[key] > 0) {
+            g_echo[key]--;
+            return 1;
+        }
+        g_cur = g_combo = g_linger = 0;
+        stick_heal(0);
+        return 0;
+    }
+    if (ev->value != 1) return 0;
+    g_echo[key] = 0;       /* a release of ours would have come before this press */
+    g_k_down[key] = 1;
+    if (key != g_cur) {
+        if (key == g_combo) {              /* back where it came from: the other one ends */
+            g_linger = g_cur;
+            g_linger_until = tgc_mono_ms() + STICK_LINGER_MS;
+            g_combo = 0;
+        } else if (g_cur && !stick_opposite(g_cur, key)) {
+            g_combo = g_cur;
+        }
+        g_cur = key;
+        if (g_linger == key) g_linger = 0;
+    }
+    if (ev_age_ms(ev) < STICK_HEAL_MS) stick_heal(key);
+    return 0;
+}
+
 /* One decoded button event. Stick, OK and Back pass the evdev value through:
- * 1 press, 0 release, 2 repeat. In the game a short OK opens doors and a held
- * OK opens the pause menu; that split is not done here. */
+ * 1 press, 0 release, 2 repeat. In the game a short Back opens doors and a held
+ * Back opens the pause menu; that split is not done here. */
 static int raw_event(int timeout_ms, int *tgkey, int *value) {
     static const char *devs[2] = { TG_KEY_BACK_DEV, TG_KEY_UP_DEV };
     int64_t end = tgc_mono_ms() + timeout_ms;
@@ -340,6 +470,8 @@ static int raw_event(int timeout_ms, int *tgkey, int *value) {
         int r = poll(pf, 2, wait);
         if (r < 0 && errno == EINTR) continue;
         if (r <= 0) {
+            /* a release of ours is in the queue before the write returns: none left to wait for */
+            if (r == 0) memset(g_echo, 0, sizeof g_echo);
             if (timeout_ms <= 0 || tgc_mono_ms() >= end) return 0;
             continue;
         }
@@ -350,6 +482,7 @@ static int raw_event(int timeout_ms, int *tgkey, int *value) {
             if (ev.type != EV_KEY) continue;
             for (size_t k = 0; k < sizeof KEYMAP / sizeof KEYMAP[0]; k++) {
                 if (strcmp(KEYMAP[k].dev, devs[i]) || KEYMAP[k].code != ev.code) continue;
+                if (stick_dir(KEYMAP[k].key) && stick_event(KEYMAP[k].key, &ev)) break;
                 *tgkey = KEYMAP[k].key;
                 *value = ev.value;
                 return 1;
@@ -364,7 +497,7 @@ static int doom_for(int key) {
     case TG_UI_DOWN: return DOOM_DOWN;
     case TG_UI_LEFT: return dg_look_head ? DOOM_STRAFE_L : DOOM_LEFT;
     case TG_UI_RIGHT: return dg_look_head ? DOOM_STRAFE_R : DOOM_RIGHT;
-    case TG_UI_BACK: return DOOM_FIRE;
+    case TG_UI_OK: return DOOM_FIRE;
     default: return 0;
     }
 }
@@ -391,20 +524,13 @@ static void use_tap(void) {
     g_use_down = 1;
 }
 
-/* The stick is a hat. Letting go of a diagonal sometimes sends only one
- * key-up, so the other direction stays down in the event stream. The kernel's
- * key bitmap is the state that is actually held. */
-static void sync_stick(void) {
-    unsigned char bits[16];
-    static const int keys[] = { TG_UI_UP, TG_UI_DOWN, TG_UI_LEFT, TG_UI_RIGHT };
-    static const int codes[] = { TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_LEFT_CODE, TG_KEY_RIGHT_CODE };
-    if (!g_ui || g_ui->key_fd[1] < 0) return;
-    memset(bits, 0, sizeof bits);
-    if (ioctl(g_ui->key_fd[1], EVIOCGKEY(sizeof bits), bits) < 0) return;
+/* Doom's movement keys follow where the stick is (see "the stick" above). */
+static void stick_apply(void) {
+    if (g_linger && tgc_mono_ms() >= g_linger_until) g_linger = 0;
     for (int i = 0; i < 4; i++) {
-        int down = (bits[codes[i] / 8] >> (codes[i] % 8)) & 1;
-        int doom = doom_for(keys[i]);
-        if (doom) set_held(keys[i], doom, down);
+        int d = STICK[i];
+        if (d == g_cur || d == g_combo || d == g_linger) set_held(d, (unsigned char)doom_for(d), 1);
+        else set_held(d, 0, 0);
     }
 }
 
@@ -415,28 +541,25 @@ static void poll_game_keys(void) {
         g_use_down = 0;
     }
     while (raw_event(0, &key, &value)) {
-        if (key == TG_UI_OK) {
+        if (key == TG_UI_BACK) {           /* a tap uses, a hold pauses */
             if (value == 1) {
-                g_ok_down = 1;
-                g_ok_menu = 0;
-                g_ok_at = tgc_mono_ms();
-            } else if (value == 0) {
-                int tap = g_ok_down && !g_ok_menu;
-                g_ok_down = 0;
-                if (tap) use_tap();
+                g_back_down = 1;
+                g_back_at = tgc_mono_ms();
+            } else if (value == 0 && g_back_down) {
+                g_back_down = 0;
+                use_tap();
             }
             continue;
         }
-        if (key == TG_UI_UP || key == TG_UI_DOWN || key == TG_UI_LEFT || key == TG_UI_RIGHT)
-            continue;
-        int doom = doom_for(key);
+        if (stick_dir(key)) continue;      /* raw_event keeps the stick's state */
+        int doom = doom_for(key);          /* OK fires while it is down */
         if (!doom) continue;
         set_held(key, doom, value == 1 || value == 2);
     }
-    sync_stick();
-    if (g_ok_down && !g_ok_menu && tgc_mono_ms() - g_ok_at >= OK_HOLD_MS) {
-        g_ok_menu = 1;
-        g_ok_down = 0;
+    stick_apply();
+    if (g_back_down && tgc_mono_ms() - g_back_at >= MENU_HOLD_MS) {
+        g_back_down = 0;
+        g_back_in_menu = 1;
         g_pause = 1;
         release_held();
     }
@@ -482,13 +605,15 @@ static int run_menu(int pause_menu, int have_iwad) {
             items[5] = (tg_ui_item){ "Quit", NULL, NULL, TG_ITEM_LINK };
         }
         const char *sub = pause_menu ? "Paused"
-            : "OK tap: doors. OK hold: menu. Back: fire.";
+            : "OK: fire. Back tap: doors. Back hold: menu.";
         draw_menu("Doom", sub, items, n, sel);
 
         int key, value;
         if (!raw_event(80, &key, &value)) continue;
         if (key == TG_UI_BACK) {
-            if (value == 0) return pause_menu ? 1 : 0;
+            if (value == 1) g_back_in_menu = 0;
+            else if (value == 0 && g_back_in_menu) g_back_in_menu = 0;   /* letting go of the hold that opened this */
+            else if (value == 0) return pause_menu ? 1 : 0;
             continue;
         }
         if (key == TG_UI_EXIT) return 0;
@@ -611,6 +736,7 @@ int main(void) {
         return 1;
     }
     load_cfg();
+    stick_open();
     have = find_iwad(iwad, sizeof iwad);
     tgc_log('I', "doom", "iwad %s (%s)", iwad, have ? "ok" : "missing");
     if (dg_look_head) hub_open();
