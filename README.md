@@ -6,9 +6,17 @@ The engine is [doomgeneric](https://github.com/ozkl/doomgeneric), a Chocolate Do
 
 You aim with your head. The goggles' IMU supplies yaw and pitch: turn to look sideways, tilt to look up and down. The stick walks and strafes, and pressing it is the use key. A short click opens a door or throws a switch. Hold it and the pause menu comes up, on the goggles, without taking them off. Back fires for as long as you hold it. The title screen can switch to stick controls: left and right turn, up and down walk. Strafe stays on the head scheme.
 
-The shareware episode is part of the mod. Knee-Deep in the Dead starts without a separate download. This version is silent: the engine is built without music or sound effects. If you own a registered IWAD (`doom.wad`, Doom II, Plutonia or TNT), the tinkerglass app can take it in the IWAD slot and it replaces the shareware.
+The shareware episode is part of the mod. Knee-Deep in the Dead starts without a separate download. This version is silent: the engine is built without music or sound effects.
 
 Inside tinkerglass the mod id is `maxde_doom`. The menu entry is **Doom**.
+
+## Your own WAD
+
+The Doom card in the tinkerglass app has a file field called **Full WAD**. That is the mod's data slot: the app writes the file onto the goggles, and the next launch uses it instead of the shareware. The engine reads the WAD itself, so a registered `doom.wad`, the Ultimate Doom `doom.wad`, `doom2.wad`, `plutonia.wad` and `tnt.wad` all start as themselves. Episode 4 is only in Ultimate Doom.
+
+Quit Doom if it is running, choose the file, then open Doom again.
+
+The field is there when the app was built with this mod (`.\tg web` from the tinkerglass checkout). The public tinkerglass site only knows the mods in its own bundle, so the field shows up on that site once this mod is part of it.
 
 ## Controls
 

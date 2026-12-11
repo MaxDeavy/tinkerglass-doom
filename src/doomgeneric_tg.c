@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -235,6 +236,44 @@ static int find_iwad(char *out, size_t n) {
     if (bundled_iwad(out, n)) return 1;
     snprintf(out, n, "%s/iwad.wad", dir);
     return 0;
+}
+
+static int lump_named(const unsigned char *n, const char *want) {
+    size_t len = strlen(want);
+    if (len > 8 || strncasecmp((const char *)n, want, len) != 0) return 0;
+    for (size_t i = len; i < 8; i++) if (n[i] != 0 && n[i] != ' ') return 0;
+    return 1;
+}
+
+/* The app stores every upload as iwad.wad. Doom II, TNT and Plutonia all
+ * contain MAP01, so the filename cannot separate them. TNT has REDTNT2,
+ * Plutonia has CAMO1. */
+static const char *wad_pack(const char *path) {
+    FILE *f = fopen(path, "rb");
+    unsigned char hdr[12];
+    int32_t nlumps, offs;
+    int tnt = 0, plut = 0;
+    if (!f) return NULL;
+    if (fread(hdr, 1, 12, f) != 12 || memcmp(hdr, "IWAD", 4) != 0) {
+        fclose(f);
+        return NULL;
+    }
+    memcpy(&nlumps, hdr + 4, 4);
+    memcpy(&offs, hdr + 8, 4);
+    if (nlumps < 1 || nlumps > 20000 || fseek(f, offs, SEEK_SET) != 0) {
+        fclose(f);
+        return NULL;
+    }
+    for (int32_t i = 0; i < nlumps; i++) {
+        unsigned char ent[16];
+        if (fread(ent, 1, 16, f) != 16) break;
+        if (lump_named(ent + 8, "REDTNT2")) tnt = 1;
+        else if (lump_named(ent + 8, "CAMO1")) plut = 1;
+    }
+    fclose(f);
+    if (tnt) return "tnt";
+    if (plut) return "plutonia";
+    return NULL;
 }
 
 /* tg dev snap writes a request file; the UI toolkit answers it from tg_ui_key,
@@ -591,7 +630,9 @@ int main(void) {
     /* myargv keeps this array for the whole run, so it stays for the process. */
     {
         static char skill[8], episode[8];
-        static char *argv[10];
+        static char *argv[12];
+        const char *pack = wad_pack(iwad);
+        int argc = 9;
         snprintf(skill, sizeof skill, "%d", g_skill);
         snprintf(episode, sizeof episode, "%d", g_episode);
         argv[0] = "maxde_doom";
@@ -603,10 +644,17 @@ int main(void) {
         argv[6] = episode;
         argv[7] = "1";
         argv[8] = "-nosound";
-        argv[9] = NULL;
-        tgc_log('I', "doom", "start skill %s episode %s look %s", skill, episode,
-                dg_look_head ? "head" : "stick");
-        doomgeneric_Create(9, argv);
+        if (pack) {
+            argv[9] = "-pack";
+            argv[10] = (char *)pack;
+            argv[11] = NULL;
+            argc = 11;
+        } else {
+            argv[9] = NULL;
+        }
+        tgc_log('I', "doom", "start skill %s episode %s look %s pack %s", skill, episode,
+                dg_look_head ? "head" : "stick", pack ? pack : "auto");
+        doomgeneric_Create(argc, argv);
     }
     while (!g_quit) {
         if (g_pause) {
