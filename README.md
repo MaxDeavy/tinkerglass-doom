@@ -25,6 +25,8 @@ Stick mode turns with the stick instead, and does not strafe. Back still fires. 
 
 The title screen sets episode, skill, head or stick, and sensitivity (1–10). Pause is continue, recenter, controls, sensitivity, and quit. In either menu, OK confirms and Back steps up. Episode 1 is the one the shareware contains.
 
+Double-tap on the goggles opens DJI's camera view. That view takes the same video plane Doom is drawing on, and the picture breaks until the goggles are rebooted. Leave the gesture alone while Doom is open.
+
 ## Try it
 
 tinkerglass is already on the goggles. Run this from a tinkerglass checkout, with the goggles on USB and the tinkerglass browser tab closed, so nothing else is holding the connection.

@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/ioctl.h>
 
 #include <linux/input.h>
 
@@ -62,6 +63,7 @@ static float g_last_pitch;
 static int g_have_sample;
 static int g_ok_down;
 static int g_ok_menu;
+static int g_use_down;
 static int64_t g_ok_at;
 #define OK_HOLD_MS 600
 
@@ -342,13 +344,37 @@ static void set_held(int slot, unsigned char doom, int down) {
     }
 }
 
+/* Doom samples use once per tic. A press and release in the same read never
+ * sets BT_USE, so the release waits until the next read. */
 static void use_tap(void) {
+    if (g_use_down) return;
     enqueue(1, DOOM_USE);
-    enqueue(0, DOOM_USE);
+    g_use_down = 1;
+}
+
+/* The stick is a hat. Letting go of a diagonal sometimes sends only one
+ * key-up, so the other direction stays down in the event stream. The kernel's
+ * key bitmap is the state that is actually held. */
+static void sync_stick(void) {
+    unsigned char bits[16];
+    static const int keys[] = { TG_UI_UP, TG_UI_DOWN, TG_UI_LEFT, TG_UI_RIGHT };
+    static const int codes[] = { TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_LEFT_CODE, TG_KEY_RIGHT_CODE };
+    if (!g_ui || g_ui->key_fd[1] < 0) return;
+    memset(bits, 0, sizeof bits);
+    if (ioctl(g_ui->key_fd[1], EVIOCGKEY(sizeof bits), bits) < 0) return;
+    for (int i = 0; i < 4; i++) {
+        int down = (bits[codes[i] / 8] >> (codes[i] % 8)) & 1;
+        int doom = doom_for(keys[i]);
+        if (doom) set_held(keys[i], doom, down);
+    }
 }
 
 static void poll_game_keys(void) {
     int key, value;
+    if (g_use_down) {
+        enqueue(0, DOOM_USE);
+        g_use_down = 0;
+    }
     while (raw_event(0, &key, &value)) {
         if (key == TG_UI_OK) {
             if (value == 1) {
@@ -362,10 +388,13 @@ static void poll_game_keys(void) {
             }
             continue;
         }
+        if (key == TG_UI_UP || key == TG_UI_DOWN || key == TG_UI_LEFT || key == TG_UI_RIGHT)
+            continue;
         int doom = doom_for(key);
         if (!doom) continue;
         set_held(key, doom, value == 1 || value == 2);
     }
+    sync_stick();
     if (g_ok_down && !g_ok_menu && tgc_mono_ms() - g_ok_at >= OK_HOLD_MS) {
         g_ok_menu = 1;
         g_ok_down = 0;
@@ -516,14 +545,16 @@ uint32_t DG_GetTicksMs(void) {
 }
 
 int DG_GetKey(int *pressed, unsigned char *key) {
-    static int polling;
-    if (!polling) {
-        polling = 1;
+    static int batch;
+    if (!batch) {
+        batch = 1;
         if (dg_look_head) hub_poll();
         poll_game_keys();
-        polling = 0;
     }
-    if (g_qh == g_qt) return 0;
+    if (g_qh == g_qt) {
+        batch = 0;
+        return 0;
+    }
     *pressed = g_q_down[g_qh];
     *key = g_q_key[g_qh];
     g_qh = (g_qh + 1) % 64;
