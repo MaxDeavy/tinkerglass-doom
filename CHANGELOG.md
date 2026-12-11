@@ -2,6 +2,20 @@
 
 Changes from 0.8.0 on. The mod id stays `maxde_doom`.
 
+## 0.10.0 — 2026-12-11
+
+### Added
+
+- RC Motion 3 support with the drone off. The controller shows up as input devices on the goggles (`wheel_keys`, `ext_touch`, `ext_key`); the mod finds them by name.
+- Motion 3 joystick walks and strafes (diagonals work). Trigger fires. Dial changes weapon. One of its buttons acts as Back (tap = use, hold = pause).
+- Aim by tilting the Motion 3 left/right (the AR cursor stream; up/down tilt is ignored, like Stick). Experimental: a dead zone and smoothing reduce jitter when holding still; tracking can still drift. **Controls** offers Head, Motion and Stick. Stick / joystick left–right strafes in every mode except Stick, where it turns.
+- Recenter also zeros Motion 3 aim when that mode is in use. Sensitivity applies to head and to Motion tilt.
+- Menus accept the Motion 3 joystick, dial, trigger and Back the same way as the goggles stick and buttons.
+
+### Notes
+
+- A local tinkerglass change (not part of this mod repo) extends `core.display`'s key filter so Motion 3 keys and trigger clicks do not reach the hidden DJI UI behind Doom. Use `.\tg dev push` from a checkout that includes that change. Without it, the mod still reads the controller, but a trigger click can hit the menu behind the game.
+
 ## 0.9.0 — 2026-12-11
 
 ### Fixed

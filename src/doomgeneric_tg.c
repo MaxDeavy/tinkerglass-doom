@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -31,6 +32,10 @@
 #define DOOM_STRAFE_R 0xa1
 #define DOOM_USE 0xa2
 #define DOOM_FIRE 0xa3
+/* Doom has no default keys for these two; main() binds them to keys Doom does not use. */
+#define DOOM_PREV_WEAPON '['
+#define DOOM_NEXT_WEAPON ']'
+extern int key_prevweapon, key_nextweapon;   /* m_controls.c */
 #include "tg_hub.h"
 #include "tg_ui.h"
 #include "tgc.h"
@@ -42,12 +47,22 @@
 #define VIEW_X ((TG_UI_W - VIEW_W) / 2)
 #define VIEW_Y ((TG_UI_H - VIEW_H) / 2)
 
-int dg_look_head = 1;
+int dg_look_head = 1;          /* engine: continuous yaw/pitch (any mode but Stick) */
 float dg_yaw_delta;
 float dg_pitch_deg;
 int dg_recenter;
 unsigned dg_yaw_base;
 int dg_yaw_base_valid;
+
+/* How the view is aimed. Stick L/R strafes in every mode except Stick (there it turns).
+ * Motion is the controller's left/right tilt via the AR cursor on ext_touch (up/down
+ * ignored). The cursor jitters when held still, so Motion uses a dead zone and a
+ * low-pass on the yaw. */
+enum { LOOK_HEAD, LOOK_MOTION, LOOK_STICK, LOOK_N };
+static const char *const LOOK_NAME[LOOK_N] = { "Head", "Motion", "Stick" };
+#define MOTION_DEAD_PX 48     /* pointer noise inside this is "still" */
+#define MOTION_SMOOTH 0.12f   /* how fast filtered yaw follows the raw value */
+#define MOTION_YAW_SPAN 28.f  /* degrees at full half-screen and sens 5 */
 
 static tg_ui *g_ui;
 static int g_quit;
@@ -55,12 +70,17 @@ static int g_pause;
 static int g_skill = 3;
 static int g_episode = 1;
 static int g_sens = 5;
+static int g_look = LOOK_HEAD;
 static int g_hub = -1;
 static int g_have_ref;
 static float g_yaw_ref;
 static float g_last_yaw;
 static float g_last_pitch;
 static int g_have_sample;
+static int g_mx, g_my, g_m_have;           /* latest controller pointer */
+static int g_mx_ref, g_my_ref, g_m_ref;    /* recenter of that pointer */
+static float g_m_yaw_filt;                 /* smoothed Motion yaw */
+static int g_m_filt;
 static int g_back_down;
 static int g_back_in_menu;     /* the Back that opened the pause menu is still down */
 static int g_use_down;
@@ -75,6 +95,10 @@ static unsigned char g_held_key[8];
 static int g_held[8];
 
 static const char *SKILL[] = { "Too young to die", "Not too rough", "Hurt me plenty", "Ultra-Violence", "Nightmare" };
+
+static int look_hub(void) { return g_look == LOOK_HEAD; }
+static int look_pad(void) { return g_look == LOOK_MOTION; }
+static int look_strafe(void) { return g_look != LOOK_STICK; }
 
 static void enqueue(int down, unsigned char key) {
     int next = (g_qt + 1) % 64;
@@ -113,9 +137,51 @@ static void apply_sample(float yaw, float pitch) {
         g_have_ref = 1;
         dg_recenter = 1;
     }
+}
+
+/* Left/right tilt → yaw degrees. Dead zone, then a soft scale, then smoothing. */
+static float motion_yaw_raw(void) {
+    int dx = g_mx - g_mx_ref;
+    if (dx > -MOTION_DEAD_PX && dx < MOTION_DEAD_PX) dx = 0;
+    else if (dx > 0) dx -= MOTION_DEAD_PX;
+    else dx += MOTION_DEAD_PX;
+    return (float)dx / (float)(TG_UI_W / 2) * MOTION_YAW_SPAN * sens_scale();
+}
+
+/* Build dg_yaw_delta / dg_pitch_deg from the active look sources. */
+static void look_compose(void) {
+    float yaw = 0, pitch = 0;
     float s = sens_scale();
-    dg_yaw_delta = wrap_deg(yaw - g_yaw_ref) * s;
-    dg_pitch_deg = pitch * s;
+    if (look_hub() && g_have_ref) {
+        yaw = wrap_deg(g_last_yaw - g_yaw_ref) * s;
+        pitch = g_last_pitch * s;
+    }
+    if (look_pad() && g_m_have) {
+        float myaw;
+        if (!g_m_ref) {
+            g_mx_ref = g_mx;
+            g_my_ref = g_my;
+            g_m_ref = 1;
+            g_m_yaw_filt = 0;
+            g_m_filt = 1;
+            dg_recenter = 1;
+        }
+        myaw = motion_yaw_raw();
+        if (!g_m_filt) {
+            g_m_yaw_filt = myaw;
+            g_m_filt = 1;
+        } else {
+            g_m_yaw_filt += (myaw - g_m_yaw_filt) * MOTION_SMOOTH;
+        }
+        yaw = g_m_yaw_filt;            /* left/right only; no pitch from the controller */
+        pitch = 0;
+    }
+    if (g_look == LOOK_STICK) {
+        yaw = 0;
+        pitch = 0;
+    }
+    dg_yaw_delta = yaw;
+    dg_pitch_deg = pitch;
 }
 
 static void hub_close(void) {
@@ -162,27 +228,38 @@ static void hub_poll(void) {
 }
 
 static void recenter(void) {
-    hub_poll();
+    if (look_hub()) hub_poll();
     if (g_have_sample) g_yaw_ref = g_last_yaw;
     g_have_ref = g_have_sample;
-    dg_yaw_delta = 0;
-    dg_pitch_deg = g_have_sample ? g_last_pitch * sens_scale() : 0;
+    if (g_m_have) {
+        g_mx_ref = g_mx;
+        g_my_ref = g_my;
+        g_m_ref = 1;
+        g_m_yaw_filt = 0;
+        g_m_filt = 1;
+    } else {
+        g_m_ref = 0;
+        g_m_filt = 0;
+    }
+    look_compose();
     dg_recenter = 1;
 }
 
-static void set_look(int head) {
-    if (head == dg_look_head && (head == 0 || g_hub >= 0)) {
-        dg_look_head = head;
-        return;
-    }
-    dg_look_head = head;
-    if (head) {
+static void set_look(int mode) {
+    if (mode < 0) mode = LOOK_N - 1;
+    if (mode >= LOOK_N) mode = 0;
+    g_look = mode;
+    dg_look_head = g_look != LOOK_STICK;
+    if (look_hub()) {
         if (hub_open() == 0) recenter();
-        else { dg_yaw_delta = 0; dg_pitch_deg = 0; }
+        else look_compose();
     } else {
         hub_close();
-        dg_yaw_delta = 0;
-        dg_pitch_deg = 0;
+        if (g_look == LOOK_MOTION) {
+            g_m_ref = 0;               /* next pointer sample is straight ahead */
+            g_m_filt = 0;
+        }
+        look_compose();
     }
 }
 
@@ -191,15 +268,20 @@ static void save_cfg(void) {
     const char *keys[] = { "look", "sensitivity" };
     const char *vals[2];
     snprintf(sens, sizeof sens, "%d", g_sens);
-    vals[0] = dg_look_head ? "Head" : "Stick";
+    vals[0] = LOOK_NAME[g_look];
     vals[1] = sens;
     tgc_cfg_set("maxde_doom", 2, keys, vals, NULL, NULL, 0);
 }
 
 static void load_cfg(void) {
     char v[32];
-    if (tgc_cfg_get("maxde_doom", "look", v, sizeof v) >= 0)
-        dg_look_head = strcmp(v, "Stick") != 0;
+    if (tgc_cfg_get("maxde_doom", "look", v, sizeof v) >= 0) {
+        g_look = LOOK_HEAD;
+        for (int i = 0; i < LOOK_N; i++)
+            if (!strcmp(v, LOOK_NAME[i])) { g_look = i; break; }
+        if (!strcmp(v, "Head+Motion")) g_look = LOOK_HEAD;   /* removed */
+    }
+    dg_look_head = g_look != LOOK_STICK;
     if (tgc_cfg_get("maxde_doom", "sensitivity", v, sizeof v) >= 0) {
         int n = atoi(v);
         if (n >= 1 && n <= 10) g_sens = n;
@@ -449,32 +531,209 @@ static int stick_event(int key, const struct input_event *ev) {
     return 0;
 }
 
+/* ---- the motion controller --------------------------------------------------
+ * What an RC Motion 3 sends to the goggles with the drone off (recorded on fw
+ * 01.00.1600). It arrives as input devices of its own, found by name: their
+ * numbers depend on when the controller connected.
+ *
+ *   wheel_keys  the joystick as four keys with real presses and releases, two
+ *               at once on a diagonal (so none of the stick's repairs); the
+ *               dial as one 10 ms press per detent, a different key for each
+ *               direction; and one button
+ *   ext_touch   the pointer as positions, about 200 a second, and the trigger
+ *               as a contact: ABS_MT_TRACKING_ID 0, then -1 when it is let go
+ *   ext_key     a Back key
+ *
+ * Here the joystick is the stick, the trigger is fire (and OK in menus), the
+ * button and Back are Back, and the dial is two keys of its own. The pointer
+ * is not used. A joystick click sends nothing of its own.
+ *
+ * Nobody reads while a level loads, and the pointer fills its device's queue
+ * within a second. The kernel then drops events and says so (SYN_DROPPED);
+ * what was held on that device counts as let go, because its release may be
+ * among the dropped ones and the state cannot be asked for (no EVIOCG* under
+ * enforcing). */
+#define PAD_DIAL_A 8          /* after tg_ui's keys: one detent of the dial */
+#define PAD_DIAL_B 9
+#define PAD_FIRE   10         /* the trigger: fire in the game, OK in menus */
+#define PAD_SCAN_MS 3000
+enum { PAD_KEYS, PAD_TOUCH, PAD_BACK, PAD_N };
+static const char *const PAD_NAME[PAD_N] = { "wheel_keys", "ext_touch", "ext_key" };
+static int g_pad_fd[PAD_N] = { -1, -1, -1 };
+static int g_pad_off;         /* the device names cannot be read: no controller */
+static int64_t g_pad_scan_at;
+static int g_pad_dir[8];      /* joystick directions held, by TG_UI_* */
+static int g_pad_fire;        /* trigger held */
+static int g_ok_glass;        /* the goggles' stick click held */
+static int g_pad_back[PAD_N]; /* this device's Back held */
+
+static int g_pend_key[32], g_pend_val[32];
+static int g_pend_h, g_pend_t;
+
+static void pend(int key, int value) {
+    int next = (g_pend_t + 1) % 32;
+    if (next == g_pend_h) return;
+    g_pend_key[g_pend_t] = key;
+    g_pend_val[g_pend_t] = value;
+    g_pend_t = next;
+}
+
+static int pend_pop(int *key, int *value) {
+    if (g_pend_h == g_pend_t) return 0;
+    *key = g_pend_key[g_pend_h];
+    *value = g_pend_val[g_pend_h];
+    g_pend_h = (g_pend_h + 1) % 32;
+    return 1;
+}
+
+/* Look for the controller's devices that are not open yet. */
+static void pad_scan(void) {
+    int64_t now = tgc_mono_ms();
+    int missing = 0;
+    for (int j = 0; j < PAD_N; j++) missing += g_pad_fd[j] < 0;
+    if (g_pad_off || !missing || now < g_pad_scan_at) return;
+    g_pad_scan_at = now + PAD_SCAN_MS;
+    for (int i = 0; i < 16; i++) {
+        char p[64], name[64];
+        snprintf(p, sizeof p, "%s/event%d", TG_PATH_INPUT_DIR, i);
+        int fd = open(p, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+        if (fd < 0) continue;
+        memset(name, 0, sizeof name);
+        if (ioctl(fd, EVIOCGNAME(sizeof name - 1), name) < 0) {
+            tgc_log('W', "doom", "controller: name of %s not readable (%s); no controller", p, strerror(errno));
+            g_pad_off = 1;
+            close(fd);
+            return;
+        }
+        for (int j = 0; j < PAD_N; j++) {
+            if (g_pad_fd[j] >= 0 || strcmp(name, PAD_NAME[j])) continue;
+            g_pad_fd[j] = fd;
+            fd = -1;
+            tgc_log('I', "doom", "controller: %s is %s", name, p);
+            break;
+        }
+        if (fd >= 0) close(fd);
+    }
+}
+
+/* Whatever this device held is let go: it went away, or the kernel dropped events. */
+static void pad_let_go(int which) {
+    if (which == PAD_KEYS) {
+        for (int i = 0; i < 4; i++) {
+            if (!g_pad_dir[STICK[i]]) continue;
+            g_pad_dir[STICK[i]] = 0;
+            pend(STICK[i], 0);
+        }
+    }
+    if (which == PAD_TOUCH && g_pad_fire) {
+        g_pad_fire = 0;
+        pend(PAD_FIRE, 0);
+    }
+    if (g_pad_back[which]) {       /* forgotten, not released: a release would be a tap */
+        g_pad_back[which] = 0;
+        g_back_down = 0;
+    }
+}
+
+static void pad_back(int which, int value) {
+    g_pad_back[which] = value;
+    pend(TG_UI_BACK, value);
+}
+
+static void pad_event(int which, const struct input_event *ev) {
+    if (ev->type == EV_SYN && ev->code == SYN_DROPPED) {
+        pad_let_go(which);
+        return;
+    }
+    if (which == PAD_TOUCH) {
+        if (ev->type != EV_ABS) return;
+        if (ev->code == ABS_MT_POSITION_X) { g_mx = ev->value; g_m_have = 1; return; }
+        if (ev->code == ABS_MT_POSITION_Y) { g_my = ev->value; g_m_have = 1; return; }
+        if (ev->code != ABS_MT_TRACKING_ID) return;
+        int down = ev->value >= 0;
+        if (down == g_pad_fire) return;
+        g_pad_fire = down;
+        pend(PAD_FIRE, down);
+        return;
+    }
+    if (ev->type != EV_KEY || (ev->value != 0 && ev->value != 1)) return;
+    if (which == PAD_BACK) {
+        if (ev->code == KEY_BACK) pad_back(which, ev->value);
+        return;
+    }
+    int dir = ev->code == TG_CTRL_KEY_UP_CODE ? TG_UI_UP :
+              ev->code == TG_CTRL_KEY_DOWN_CODE ? TG_UI_DOWN :
+              ev->code == TG_CTRL_KEY_LEFT_CODE ? TG_UI_LEFT :
+              ev->code == TG_CTRL_KEY_RIGHT_CODE ? TG_UI_RIGHT : 0;
+    if (dir) {
+        g_pad_dir[dir] = ev->value;
+        pend(dir, ev->value);
+    } else if (ev->code == TG_CTRL_KEY_BUTTON_CODE) {
+        pad_back(which, ev->value);
+    } else if (ev->value == 1 && ev->code == TG_CTRL_KEY_DIAL_A_CODE) {
+        pend(PAD_DIAL_A, 1);
+    } else if (ev->value == 1 && ev->code == TG_CTRL_KEY_DIAL_B_CODE) {
+        pend(PAD_DIAL_B, 1);
+    }
+}
+
+/* Everything this device has queued. */
+static void pad_read(int which) {
+    struct input_event ev[64];
+    for (;;) {
+        ssize_t r = read(g_pad_fd[which], ev, sizeof ev);
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && errno == EAGAIN) return;
+        if (r <= 0) {              /* the controller went off: its device is gone */
+            tgc_log('I', "doom", "controller: %s gone", PAD_NAME[which]);
+            close(g_pad_fd[which]);
+            g_pad_fd[which] = -1;
+            pad_let_go(which);
+            return;
+        }
+        size_t n = (size_t)r / sizeof ev[0];
+        for (size_t i = 0; i < n; i++) pad_event(which, &ev[i]);
+        if (n < sizeof ev / sizeof ev[0]) return;
+    }
+}
+
 /* One decoded button event. Stick, OK and Back pass the evdev value through:
  * 1 press, 0 release, 2 repeat. In the game a short Back opens doors and a held
- * Back opens the pause menu; that split is not done here. */
+ * Back opens the pause menu; that split is not done here. The controller's
+ * events come the same way, as the keys it stands for or as PAD_DIAL_*. */
 static int raw_event(int timeout_ms, int *tgkey, int *value) {
     static const char *devs[2] = { TG_KEY_BACK_DEV, TG_KEY_UP_DEV };
     int64_t end = tgc_mono_ms() + timeout_ms;
     if (!g_ui || g_ui->key_fd[0] < 0) return 0;
     for (;;) {
+        if (pend_pop(tgkey, value)) return 1;
+        pad_scan();
         int wait = 0;
         if (timeout_ms > 0) {
             int64_t left = end - tgc_mono_ms();
             if (left <= 0) return 0;
             wait = (int)left;
         }
-        struct pollfd pf[2] = {
+        struct pollfd pf[2 + PAD_N] = {
             { g_ui->key_fd[0], POLLIN, 0 },
             { g_ui->key_fd[1], POLLIN, 0 },
         };
-        int r = poll(pf, 2, wait);
+        int which[2 + PAD_N], nfd = 2;
+        for (int j = 0; j < PAD_N; j++) {
+            if (g_pad_fd[j] < 0) continue;
+            pf[nfd] = (struct pollfd){ g_pad_fd[j], POLLIN, 0 };
+            which[nfd++] = j;
+        }
+        int r = poll(pf, (nfds_t)nfd, wait);
         if (r < 0 && errno == EINTR) continue;
         if (r <= 0) {
-            /* a release of ours is in the queue before the write returns: none left to wait for */
+            /* a release of ours is in the stick's queue before the write returns: none left to wait for */
             if (r == 0) memset(g_echo, 0, sizeof g_echo);
             if (timeout_ms <= 0 || tgc_mono_ms() >= end) return 0;
             continue;
         }
+        for (int i = 2; i < nfd; i++)
+            if (pf[i].revents & (POLLIN | POLLERR | POLLHUP)) pad_read(which[i]);
         for (int i = 0; i < 2; i++) {
             if (!(pf[i].revents & POLLIN)) continue;
             struct input_event ev;
@@ -495,8 +754,8 @@ static int doom_for(int key) {
     switch (key) {
     case TG_UI_UP: return DOOM_UP;
     case TG_UI_DOWN: return DOOM_DOWN;
-    case TG_UI_LEFT: return dg_look_head ? DOOM_STRAFE_L : DOOM_LEFT;
-    case TG_UI_RIGHT: return dg_look_head ? DOOM_STRAFE_R : DOOM_RIGHT;
+    case TG_UI_LEFT: return look_strafe() ? DOOM_STRAFE_L : DOOM_LEFT;
+    case TG_UI_RIGHT: return look_strafe() ? DOOM_STRAFE_R : DOOM_RIGHT;
     case TG_UI_OK: return DOOM_FIRE;
     default: return 0;
     }
@@ -524,12 +783,19 @@ static void use_tap(void) {
     g_use_down = 1;
 }
 
-/* Doom's movement keys follow where the stick is (see "the stick" above). */
+/* Doom changes weapon on the press alone, so the release can follow at once. */
+static void weapon_tap(unsigned char doom) {
+    enqueue(1, doom);
+    enqueue(0, doom);
+}
+
+/* Doom's movement keys follow where the stick is (see "the stick" above), and
+ * the controller's joystick, which says by itself what it holds. */
 static void stick_apply(void) {
     if (g_linger && tgc_mono_ms() >= g_linger_until) g_linger = 0;
     for (int i = 0; i < 4; i++) {
         int d = STICK[i];
-        if (d == g_cur || d == g_combo || d == g_linger) set_held(d, (unsigned char)doom_for(d), 1);
+        if (d == g_cur || d == g_combo || d == g_linger || g_pad_dir[d]) set_held(d, (unsigned char)doom_for(d), 1);
         else set_held(d, 0, 0);
     }
 }
@@ -551,12 +817,22 @@ static void poll_game_keys(void) {
             }
             continue;
         }
-        if (stick_dir(key)) continue;      /* raw_event keeps the stick's state */
-        int doom = doom_for(key);          /* OK fires while it is down */
+        if (stick_dir(key)) continue;      /* raw_event keeps the stick's and the joystick's state */
+        if (key == PAD_DIAL_A || key == PAD_DIAL_B) {
+            weapon_tap(key == PAD_DIAL_A ? DOOM_PREV_WEAPON : DOOM_NEXT_WEAPON);
+            continue;
+        }
+        if (key == TG_UI_OK) {             /* stick click; the trigger updates g_pad_fire itself */
+            g_ok_glass = value == 1 || value == 2;
+            continue;
+        }
+        if (key == PAD_FIRE) continue;     /* g_pad_fire already set */
+        int doom = doom_for(key);
         if (!doom) continue;
         set_held(key, doom, value == 1 || value == 2);
     }
     stick_apply();
+    set_held(TG_UI_OK, DOOM_FIRE, g_ok_glass || g_pad_fire);
     if (g_back_down && tgc_mono_ms() - g_back_at >= MENU_HOLD_MS) {
         g_back_down = 0;
         g_back_in_menu = 1;
@@ -574,7 +850,7 @@ static void draw_menu(const char *title, const char *subtitle, const tg_ui_item 
 
 /* 1 = start or resume, 0 = leave the app. `pause_menu` is the in-game one. */
 static int run_menu(int pause_menu, int have_iwad) {
-    static char sens_txt[8], ep_txt[4], skill_txt[24], look_txt[8];
+    static char sens_txt[8], ep_txt[4], skill_txt[24], look_txt[16];
     int sel = 0;
     const int n = pause_menu ? 5 : 6;
     if (!pause_menu && tgc_mono_ms() - g_ui->opened_ms < 400) {
@@ -587,7 +863,7 @@ static int run_menu(int pause_menu, int have_iwad) {
         snprintf(sens_txt, sizeof sens_txt, "%d", g_sens);
         snprintf(ep_txt, sizeof ep_txt, "%d", g_episode);
         snprintf(skill_txt, sizeof skill_txt, "%s", SKILL[g_skill - 1]);
-        snprintf(look_txt, sizeof look_txt, "%s", dg_look_head ? "Head" : "Stick");
+        snprintf(look_txt, sizeof look_txt, "%s", LOOK_NAME[g_look]);
         tg_ui_item items[6];
         memset(items, 0, sizeof items);
         if (pause_menu) {
@@ -605,11 +881,14 @@ static int run_menu(int pause_menu, int have_iwad) {
             items[5] = (tg_ui_item){ "Quit", NULL, NULL, TG_ITEM_LINK };
         }
         const char *sub = pause_menu ? "Paused"
-            : "OK: fire. Back tap: doors. Back hold: menu.";
+            : "OK / trigger: fire. Back tap: doors. Back hold: menu.";
         draw_menu("Doom", sub, items, n, sel);
 
         int key, value;
         if (!raw_event(80, &key, &value)) continue;
+        if (key == PAD_DIAL_A) key = TG_UI_UP;           /* the dial scrolls the list */
+        else if (key == PAD_DIAL_B) key = TG_UI_DOWN;
+        else if (key == PAD_FIRE) key = TG_UI_OK;        /* the trigger confirms */
         if (key == TG_UI_BACK) {
             if (value == 1) g_back_in_menu = 0;
             else if (value == 0 && g_back_in_menu) g_back_in_menu = 0;   /* letting go of the hold that opened this */
@@ -627,12 +906,12 @@ static int run_menu(int pause_menu, int have_iwad) {
         if (pause_menu) {
             if (sel == 0 && ok) return 1;
             if (sel == 1 && ok) { recenter(); continue; }
-            if (sel == 2 && dir) { set_look(!dg_look_head); save_cfg(); }
+            if (sel == 2 && dir) { set_look(g_look + dir); save_cfg(); }
             if (sel == 3 && dir) {
                 g_sens += dir;
                 if (g_sens < 1) g_sens = 1;
                 if (g_sens > 10) g_sens = 10;
-                if (dg_look_head && g_have_sample) apply_sample(g_last_yaw, g_last_pitch);
+                look_compose();
                 save_cfg();
             }
             if (sel == 4 && ok) return 0;
@@ -662,7 +941,7 @@ static int run_menu(int pause_menu, int have_iwad) {
                 if (g_skill > 5) g_skill = 1;
                 save_cfg();
             }
-            if (sel == 3 && dir) { set_look(!dg_look_head); save_cfg(); }
+            if (sel == 3 && dir) { set_look(g_look + dir); save_cfg(); }
             if (sel == 4 && dir) {
                 g_sens += dir;
                 if (g_sens < 1) g_sens = 1;
@@ -712,7 +991,10 @@ int DG_GetKey(int *pressed, unsigned char *key) {
     static int batch;
     if (!batch) {
         batch = 1;
-        if (dg_look_head) hub_poll();
+        if (look_hub()) hub_poll();
+        /* drain the pointer so look_compose / the trigger see the latest events */
+        if (g_pad_fd[PAD_TOUCH] >= 0) pad_read(PAD_TOUCH);
+        look_compose();
         poll_game_keys();
     }
     if (g_qh == g_qt) {
@@ -739,14 +1021,15 @@ int main(void) {
     stick_open();
     have = find_iwad(iwad, sizeof iwad);
     tgc_log('I', "doom", "iwad %s (%s)", iwad, have ? "ok" : "missing");
-    if (dg_look_head) hub_open();
+    set_look(g_look);
     if (!run_menu(0, have)) {
         hub_close();
         tg_ui_close(g_ui);
         return 0;
     }
     save_cfg();
-    if (dg_look_head && g_hub < 0) hub_open();
+    set_look(g_look);
+    if (look_hub() && g_hub < 0) hub_open();
     {
         const char *data = getenv("TG_DATA_DIR");
         if (!data || !*data) data = "/data/vendor/tinkerglass/data/maxde_doom";
@@ -779,8 +1062,11 @@ int main(void) {
             argv[9] = NULL;
         }
         tgc_log('I', "doom", "start skill %s episode %s look %s pack %s", skill, episode,
-                dg_look_head ? "head" : "stick", pack ? pack : "auto");
+                LOOK_NAME[g_look], pack ? pack : "auto");
         doomgeneric_Create(argc, argv);
+        /* the dial has no Doom defaults; bind after Create (M_LoadDefaults runs there) */
+        key_prevweapon = DOOM_PREV_WEAPON;
+        key_nextweapon = DOOM_NEXT_WEAPON;
     }
     while (!g_quit) {
         if (g_pause) {
