@@ -2,7 +2,7 @@
 
 Doom on the DJI Goggles 3, running on the goggles. [tinkerglass](https://github.com/tinkerglass-org/tinkerglass) starts it from the More menu, hides DJI's own interface, and puts the game on the video plane. You are wearing the machine that is drawing the level.
 
-The engine is [doomgeneric](https://github.com/ozkl/doomgeneric), a Chocolate Doom port. It still draws the original 320×200. Those pixels are scaled five times and centered on the 1920×1080 panel, so the picture stays square and the bars stay black. Version 0.8.0. Played on Goggles 3 with firmware `01.00.1600`.
+The engine is [doomgeneric](https://github.com/ozkl/doomgeneric), a Chocolate Doom port. It still draws the original 320×200. Those pixels are scaled five times and centered on the 1920×1080 panel, so the picture stays square and the bars stay black. Version 0.8.0. Changes after that are in [CHANGELOG.md](CHANGELOG.md). Played on Goggles 3 with firmware `01.00.1600`.
 
 You aim with your head. The goggles' IMU supplies yaw and pitch: turn to look sideways, tilt to look up and down. The stick walks and strafes, and pressing it is the use key. A short click opens a door or throws a switch. Hold it and the pause menu comes up, on the goggles, without taking them off. Back fires for as long as you hold it. The title screen can switch to stick controls: left and right turn, up and down walk. Strafe stays on the head scheme.
 
