@@ -7,7 +7,7 @@ Doom for the DJI Goggles 3. The game runs on the goggles themselves, with no PC 
 - The shareware episode, Knee-Deep in the Dead, is included. If you own the full game, you can use your own WAD.
 - There is no sound.
 
-Version 0.10.0, tested on Goggles 3 with firmware `01.00.1600`. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Version 0.9.0, tested on Goggles 3 with firmware `01.00.1600`. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## What you need
 

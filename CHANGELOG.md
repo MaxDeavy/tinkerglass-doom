@@ -2,20 +2,6 @@
 
 Changes from 0.8.0 on. The mod id stays `maxde_doom`.
 
-## 0.10.0 — 2026-12-11
-
-### Added
-
-- RC Motion 3 support with the drone off. The controller shows up as input devices on the goggles (`wheel_keys`, `ext_touch`, `ext_key`); the mod finds them by name.
-- Motion 3 joystick walks and strafes (diagonals work). Trigger fires. Dial changes weapon. One of its buttons acts as Back (tap = use, hold = pause).
-- Aim by tilting the Motion 3 left/right (the AR cursor stream; up/down tilt is ignored, like Stick). Experimental: a dead zone and smoothing reduce jitter when holding still; tracking can still drift. **Controls** offers Head, Motion and Stick. Stick / joystick left–right strafes in every mode except Stick, where it turns.
-- Recenter also zeros Motion 3 aim when that mode is in use. Sensitivity applies to head and to Motion tilt.
-- Menus accept the Motion 3 joystick, dial, trigger and Back the same way as the goggles stick and buttons.
-
-### Notes
-
-- A local tinkerglass change (not part of this mod repo) extends `core.display`'s key filter so Motion 3 keys and trigger clicks do not reach the hidden DJI UI behind Doom. Use `.\tg dev push` from a checkout that includes that change. Without it, the mod still reads the controller, but a trigger click can hit the menu behind the game.
-
 ## 0.9.0 — 2026-12-11
 
 ### Fixed
@@ -28,13 +14,22 @@ Changes from 0.8.0 on. The mod id stays `maxde_doom`.
 
 - The Doom card in the tinkerglass app has a **Full WAD** field. A `doom.wad` you own (registered or Ultimate), `doom2.wad`, `plutonia.wad` or `tnt.wad` replaces the shareware. The app stores the upload as `iwad.wad`. TNT and Plutonia are recognized by the lumps `REDTNT2` and `CAMO1`.
 - A WAD you own can also take the place of `doom1.wad` in the mod folder before installing. The file keeps that name, and the engine goes by its content: a file with `MAP01` and no `E1M1` is a Doom II game.
+- RC Motion 3 support with the drone off. The controller shows up as input devices on the goggles (`wheel_keys`, `ext_touch`, `ext_key`); the mod finds them by name.
+- Motion 3 joystick walks and strafes (diagonals work). Trigger fires. Dial changes weapon. One of its buttons acts as Back (tap = use, hold = pause).
+- Aim by tilting the Motion 3 left/right (the AR cursor stream; up/down tilt is ignored, like Stick). Experimental: a dead zone and smoothing reduce jitter when holding still; tracking can still drift. **Controls** offers Head, Motion and Stick. Stick / joystick left–right strafes in every mode except Stick, where it turns.
+- Recenter also zeros Motion 3 aim when that mode is in use. Sensitivity applies to head and to Motion tilt.
+- Menus accept the Motion 3 joystick, dial, trigger and Back the same way as the goggles stick and buttons.
 
 ### Changed
 
 - The stick click fires. Back uses doors and switches with a tap and opens the pause menu when held. In 0.8.0 the two buttons were the other way round.
 - The project is named tinkerglass-doom.
-- The README is rewritten as plain steps, with the Windows commands first. A RAM try (`.\tg dev push maxde_doom`) is the test before `.\tg install maxde_doom`. Uninstalling tinkerglass removes the mod.
+- The README is rewritten as plain steps, with the Windows commands first. A RAM try (`.\tg dev push`) is the test before `.\tg install maxde_doom`. Uninstalling tinkerglass removes the mod.
 - The README warns that a double-tap into DJI's camera view breaks the picture until the goggles reboot.
+
+### Notes
+
+- A local tinkerglass change (not part of this mod repo) extends `core.display`'s key filter so Motion 3 keys and trigger clicks do not reach the hidden DJI UI behind Doom. Use `.\tg dev push` from a checkout that includes that change. Without it, the mod still reads the controller, but a trigger click can hit the menu behind the game.
 
 ## 0.8.0 — 2026-12-04
 
