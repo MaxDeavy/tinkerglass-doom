@@ -2043,6 +2043,8 @@ int main(void) {
         tgc_log('E', "doom", "no screen");
         return 1;
     }
+    signal(SIGINT, on_term_signal);    /* tg_ui_open() has set its own */
+    signal(SIGTERM, on_term_signal);
 #ifdef TG_MOTION_WHEEL_DEV       /* tg_ui reads the Motion 3 itself since SDK 1.9.0; Doom does that here */
     tg_ui_motion(g_ui, 0);
 #endif
