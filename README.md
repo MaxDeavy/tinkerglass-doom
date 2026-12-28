@@ -28,11 +28,11 @@ git clone https://github.com/stv0g/tinkerglass-mod-doom.git mods-external/doom
 ./tg dev push doom
 ```
 
-The archive is `out/tinkerglass-mod.zip`. `dev push` installs into RAM; reboot or run `./tg dev push --undo` to restore the previous install. The build may warn about the size budget because the WAD is included.
+The archive is `out/tinkerglass-mod.zip`. `dev push` shows what changes, asks, and installs it on the goggles, where it stays after a reboot; `./tg rollback` and then `./tg start` go back to the previous version. The build may warn about the size budget because the WAD is included.
 
 ## Install a release
 
-Select the repository or release ZIP in the tinkerglass app, or use `tg mod plan` and `tg mod apply`. See the [marketplace instructions](https://github.com/stv0g/tinkerglass/blob/6df51d56263bd050396eed1b04d5a3affe6f17f9/docs/mods.md) for preview and confirmation. Remove the mod through the marketplace; uploaded IWAD data remains.
+Select the repository or release ZIP in the tinkerglass app, or run `./tg install <repository URL or ZIP>`. Both show what changes before they install; see the [tinkerglass mod docs](https://github.com/tinkerglass-org/tinkerglass/blob/main/docs/mods.md). Remove the mod through the marketplace; uploaded IWAD data remains.
 
 ## Controls
 
