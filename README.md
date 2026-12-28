@@ -13,7 +13,7 @@ Version 0.9.0 was tested on Goggles 3 with firmware `01.00.1600`; this standalon
 ## What you need
 
 - DJI Goggles 3 with tinkerglass already installed.
-- A tinkerglass checkout on your computer, with the tools tinkerglass needs: Node 24, pnpm, the Android NDK and adb.
+- A tinkerglass checkout of the current `main` (newer than 0.4.0) on your computer, with the tools tinkerglass needs: Node 24, pnpm, the Android NDK and adb.
 - The goggles connected by USB, and the tinkerglass browser tab closed. The browser and the command line cannot use the connection at the same time.
 
 On Windows, USB interface 4 of the goggles usually has no driver. Assign WinUSB to it with Zadig: Options, List All Devices, USB ID `2CA3 0020 04`, that interface only.
